@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import traceback
+from dataclasses import dataclass, field
+from typing import Any
+
+from .context import ContextManager
+from .hooks import Hooks
+from .model import Model, model_from_env
+from .permissions import PermissionManager
+from .persistence import JsonlSession
+from .prompt import assemble_prompt
+from .tools import ToolRegistry
+
+
+@dataclass
+class Agent:
+    model: Model = field(default_factory=model_from_env)
+    tools: ToolRegistry = field(default_factory=ToolRegistry)
+    context: ContextManager = field(default_factory=ContextManager)
+    permissions: PermissionManager = field(default_factory=PermissionManager)
+    hooks: Hooks = field(default_factory=Hooks)
+    session: JsonlSession = field(default_factory=JsonlSession)
+    system_prompt: str = field(default_factory=assemble_prompt)
+    max_steps: int = 8
+    messages: list[dict] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.system_prompt and not any(m.get("role") == "system" for m in self.messages):
+            self.messages.insert(0, {"role": "system", "content": self.system_prompt})
+
+    def ask(self, content: str) -> str:
+        self.messages.append({"role": "user", "content": content})
+        self.session.log("user", content)
+        return self.run()
+
+    def run(self) -> str:
+        final = ""
+        for step in range(self.max_steps):
+            self.messages = self.context.compact_if_needed(self.messages)
+            descriptors = self.tools.descriptors()
+            self.hooks.fire("before_model", messages=self.messages, tools=descriptors)
+            reply = self.model.complete(self.messages, descriptors)
+            reply.setdefault("role", "assistant")
+            reply.setdefault("content", "")
+            reply.setdefault("tool_calls", [])
+            self.messages.append(reply)
+            self.session.log("assistant", reply)
+            self.hooks.fire("after_model", reply=reply)
+            final = reply.get("content") or ""
+            calls = reply.get("tool_calls") or []
+            if not calls:
+                return final
+            for call in calls:
+                result = self._run_tool(call)
+                self.messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.get("id") or call.get("name"),
+                    "name": call.get("name"),
+                    "content": result,
+                })
+        return final or "Stopped: max_steps reached."
+
+    def _run_tool(self, call: dict[str, Any]) -> str:
+        name = call.get("name", "")
+        args = call.get("arguments") or {}
+        tool = self.tools.get(name)
+        if not tool:
+            return f"ERROR unknown tool: {name}"
+        ok, why = self.permissions.check(tool.permission, name, args)
+        if not ok:
+            return "ERROR permission denied: " + why
+        try:
+            self.hooks.fire("before_tool", tool=tool, args=args)
+            value = self.tools.run(name, args)
+            result = str(value)
+            self.session.log("tool", {"name": name, "args": args, "result": result})
+            self.hooks.fire("after_tool", tool=tool, args=args, result=result)
+            return result
+        except Exception as exc:
+            err = f"ERROR {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"
+            self.session.log("tool_error", {"name": name, "args": args, "error": err})
+            return err
