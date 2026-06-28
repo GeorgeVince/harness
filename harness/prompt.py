@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-BASE_PROMPT = """You are a concise coding agent.
-Use tools when needed. When editing files, inspect first, make minimal changes,
-and report paths changed. If no tool is needed, answer directly."""
+BASE_PROMPT = """You are a concise task agent working in the current directory.
+Use tools only when they help. Inspect before changing files, make the smallest safe change,
+and report what changed. If no tool is needed, answer directly."""
 
 
-def assemble_prompt(root: str = ".", extra: str = "", project_file: str = "CLAUDE.md") -> str:
+def assemble_prompt(root: str = ".", extra: str = "", project_file: str = "AGENTS.md") -> str:
     parts = [BASE_PROMPT]
     p = Path(root) / project_file
     if p.exists():
