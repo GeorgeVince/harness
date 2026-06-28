@@ -88,6 +88,23 @@ def test_cli_trace_prints_progress(tmp_path, monkeypatch, capsys):
     assert "model:" in captured.err
 
 
+def test_yolo_env_disables_max_steps(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARNESS_YOLO", "1")
+    replies = [
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": str(i), "name": "ls", "arguments": {"path": "."}}
+        ]}
+        for i in range(9)
+    ] + [{"role": "assistant", "content": "done"}]
+    agent = Agent(
+        model=ScriptedModel(replies),
+        tools=register_builtins(ToolRegistry(), str(tmp_path)),
+        system_prompt="test",
+    )
+    assert agent.max_steps is None
+    assert agent.ask("go") == "done"
+
+
 def test_skills_are_progressively_disclosed(tmp_path):
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir()

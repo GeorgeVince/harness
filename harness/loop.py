@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import traceback
 from dataclasses import dataclass, field
 from typing import Any
@@ -22,10 +23,12 @@ class Agent:
     hooks: Hooks = field(default_factory=Hooks)
     session: JsonlSession = field(default_factory=JsonlSession)
     system_prompt: str = field(default_factory=assemble_prompt)
-    max_steps: int = 8
+    max_steps: int | None = 8
     messages: list[dict] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if _truthy(os.environ.get("HARNESS_YOLO")):
+            self.max_steps = None
         if self.system_prompt and not any(m.get("role") == "system" for m in self.messages):
             self.messages.insert(0, {"role": "system", "content": self.system_prompt})
 
@@ -36,7 +39,9 @@ class Agent:
 
     def run(self) -> str:
         final = ""
-        for step in range(self.max_steps):
+        step = 0
+        while self.max_steps is None or step < self.max_steps:
+            step += 1
             self.messages = self.context.compact_if_needed(self.messages)
             descriptors = self.tools.descriptors()
             self.hooks.fire("before_model", messages=self.messages, tools=descriptors)
@@ -81,3 +86,7 @@ class Agent:
             err = f"ERROR {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"
             self.session.log("tool_error", {"name": name, "args": args, "error": err})
             return err
+
+
+def _truthy(value: str | None) -> bool:
+    return bool(value) and value.lower() not in {"0", "false", "no", "off"}
