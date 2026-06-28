@@ -1,3 +1,5 @@
+__version__ = "0.1"
+
 from .builtins import register_builtins
 from .context import CompactionResult, ContextManager
 from .hooks import Hooks
@@ -12,5 +14,5 @@ from .tools import Tool, ToolRegistry
 __all__ = [
     "Agent", "Tool", "ToolRegistry", "register_builtins", "ContextManager", "CompactionResult", "Hooks",
     "PermissionManager", "JsonlSession", "assemble_prompt", "Skill", "SkillRegistry",
-    "ScriptedModel", "OpenAIChatModel", "model_from_env",
+    "ScriptedModel", "OpenAIChatModel", "model_from_env", "__version__",
 ]

@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
 from .builtins import register_builtins
 from .loop import Agent
 from .persistence import JsonlSession
@@ -14,6 +15,7 @@ from .tools import ToolRegistry
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="harness")
+    parser.add_argument("-V", "--version", action="version", version=f"harness {__version__}")
     parser.add_argument("-p", "--prompt", required=True)
     parser.add_argument("--root", default=".", help="project root; defaults to current working directory")
     parser.add_argument("--trace", action="store_true", help="show compact agent progress on stderr")

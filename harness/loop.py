@@ -48,6 +48,7 @@ class Agent:
             self.messages = compaction.messages
             if compaction.changed:
                 self.session.log("compaction", {
+                    "version": 1,
                     "summary": compaction.summary,
                     "messages": [m for m in self.messages if m.get("role") != "system"],
                     "tokens_before": compaction.tokens_before,

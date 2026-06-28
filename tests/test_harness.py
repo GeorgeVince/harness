@@ -173,6 +173,7 @@ def test_agent_logs_llm_compaction(tmp_path):
 
     assert agent.ask("new question") == "new answer"
     compactions = [r for r in session.load() if r["event"] == "compaction"]
+    assert compactions[-1]["data"]["version"] == 1
     assert compactions[-1]["data"]["summary"] == "compact summary"
     assert session.messages()[0]["content"] == "Earlier conversation summary:\ncompact summary"
 
@@ -183,6 +184,20 @@ def test_openai_base_url_can_point_localhost(monkeypatch):
     model = model_from_env()
     assert isinstance(model, OpenAIChatModel)
     assert model._chat_url() == "http://localhost:8000/v1/chat/completions"
+
+
+def test_cli_version(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out == "harness 0.1\n"
+
+
+def test_cli_short_version(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["-V"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out == "harness 0.1\n"
 
 
 def test_cli_prompt_uses_current_dir(tmp_path, monkeypatch, capsys):
