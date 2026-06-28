@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .skills import SkillRegistry
 from .tools import ToolRegistry
 
 
@@ -59,6 +60,7 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
         description="Run a shell command in the project root.",
         schema=schema({"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"]),
     )
+    SkillRegistry(base).register_tool(registry)
     return registry
 
 

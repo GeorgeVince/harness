@@ -7,7 +7,9 @@ from pathlib import Path
 
 from .builtins import register_builtins
 from .loop import Agent
+from .model import model_from_env
 from .prompt import assemble_prompt
+from .subagents import SubagentRegistry
 from .tools import ToolRegistry
 
 
@@ -19,9 +21,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
+    model = model_from_env()
+    child_tools = register_builtins(ToolRegistry(), str(root))
+    tools = register_builtins(ToolRegistry(), str(root))
+    subagents = SubagentRegistry(root, model, child_tools)
+    subagents.register_tool(tools)
     agent = Agent(
-        tools=register_builtins(ToolRegistry(), str(root)),
-        system_prompt=assemble_prompt(str(root)),
+        model=model,
+        tools=tools,
+        system_prompt=assemble_prompt(str(root), extra=subagents.instructions()),
     )
     if args.trace:
         _add_trace(agent)

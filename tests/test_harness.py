@@ -1,4 +1,4 @@
-from harness import Agent, ContextManager, OpenAIChatModel, PermissionManager, ScriptedModel, ToolRegistry, model_from_env, register_builtins
+from harness import Agent, ContextManager, OpenAIChatModel, PermissionManager, ScriptedModel, SubagentRegistry, ToolRegistry, assemble_prompt, model_from_env, register_builtins
 from harness.cli import main
 
 
@@ -86,3 +86,38 @@ def test_cli_trace_prints_progress(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     assert captured.out == "Done.\n"
     assert "model:" in captured.err
+
+
+def test_skills_are_progressively_disclosed(tmp_path):
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    (skills_dir / "debug.md").write_text(
+        "# Debug\n\ndescription: Use when tests fail.\n\nSECRET detailed steps\n",
+        encoding="utf-8",
+    )
+
+    prompt = assemble_prompt(str(tmp_path))
+    assert "load_skill" in prompt
+    assert "debug: Use when tests fail." in prompt
+    assert "SECRET" not in prompt
+
+    tools = register_builtins(ToolRegistry(), str(tmp_path))
+    assert "SECRET detailed steps" in tools.run("load_skill", {"name": "debug"})
+
+
+def test_subagents_are_delegated_to(tmp_path):
+    subagents_dir = tmp_path / "subagents"
+    subagents_dir.mkdir()
+    (subagents_dir / "reviewer.md").write_text(
+        "# Reviewer\n\ndescription: Reviews changes.\n\nSECRET reviewer prompt\n",
+        encoding="utf-8",
+    )
+    model = ScriptedModel([{"role": "assistant", "content": "reviewed"}])
+    subagents = SubagentRegistry(tmp_path, model, register_builtins(ToolRegistry(), str(tmp_path)))
+
+    assert "orchestrator" in subagents.instructions()
+    assert "reviewer: Reviews changes." in subagents.instructions()
+    assert "SECRET" not in subagents.instructions()
+
+    tools = subagents.register_tool(ToolRegistry())
+    assert tools.run("delegate", {"name": "reviewer", "task": "check this"}) == "reviewed"
