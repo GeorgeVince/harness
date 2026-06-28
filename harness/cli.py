@@ -37,6 +37,12 @@ def _add_trace(agent: Agent) -> None:
     def before_model(messages: list[dict], tools: list[dict]) -> None:
         print(f"🤖 model: {len(messages)} messages, {len(tools)} tools", file=sys.stderr, flush=True)
 
+    def before_compaction(messages: list[dict], tokens_before: int) -> None:
+        print(f"🧹 compacting: {len(messages)} messages, ~{tokens_before} tokens", file=sys.stderr, flush=True)
+
+    def after_compaction(result: object) -> None:
+        print(f"   → compacted: ~{getattr(result, 'tokens_before')} → ~{getattr(result, 'tokens_after')} tokens", file=sys.stderr, flush=True)
+
     def before_tool(tool: object, args: dict) -> None:
         print(f"🔧 {getattr(tool, 'name', 'tool')} {_clip(json.dumps(args, ensure_ascii=False))}", file=sys.stderr, flush=True)
 
@@ -44,6 +50,8 @@ def _add_trace(agent: Agent) -> None:
         print(f"   → {_clip(result)}", file=sys.stderr, flush=True)
 
     agent.hooks.before_model.append(before_model)
+    agent.hooks.before_compaction.append(before_compaction)
+    agent.hooks.after_compaction.append(after_compaction)
     agent.hooks.before_tool.append(before_tool)
     agent.hooks.after_tool.append(after_tool)
 

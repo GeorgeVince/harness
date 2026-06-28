@@ -23,9 +23,15 @@ class ContextManager:
     def compact_if_needed(self, messages: list[dict], model: Any | None = None) -> list[dict]:
         return self.compact(messages, model).messages
 
+    def tokens(self, messages: list[dict]) -> int:
+        return self._tokens(messages)
+
+    def needs_compaction(self, messages: list[dict]) -> bool:
+        return len(messages) >= self.compact_threshold or self.tokens(messages) >= self.compact_tokens
+
     def compact(self, messages: list[dict], model: Any | None = None) -> CompactionResult:
         tokens_before = self._tokens(messages)
-        if len(messages) < self.compact_threshold and tokens_before < self.compact_tokens:
+        if not self.needs_compaction(messages):
             return CompactionResult(messages=messages, tokens_before=tokens_before, tokens_after=tokens_before)
 
         system = [m for m in messages if m.get("role") == "system"]

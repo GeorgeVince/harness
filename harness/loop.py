@@ -44,6 +44,8 @@ class Agent:
         step = 0
         while self.max_steps is None or step < self.max_steps:
             step += 1
+            if self.context.needs_compaction(self.messages):
+                self.hooks.fire("before_compaction", messages=self.messages, tokens_before=self.context.tokens(self.messages))
             compaction = self.context.compact(self.messages, self.model)
             self.messages = compaction.messages
             if compaction.changed:
@@ -55,6 +57,7 @@ class Agent:
                     "tokens_after": compaction.tokens_after,
                     "reason": "threshold",
                 })
+                self.hooks.fire("after_compaction", result=compaction)
             descriptors = self.tools.descriptors()
             self.hooks.fire("before_model", messages=self.messages, tools=descriptors)
             reply = self.model.complete(self.messages, descriptors)

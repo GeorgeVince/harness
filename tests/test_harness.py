@@ -167,6 +167,25 @@ def test_session_resumes_from_latest_compaction(tmp_path):
     ]
 
 
+def test_agent_compaction_hooks_fire(tmp_path):
+    seen = []
+    agent = Agent(
+        model=ScriptedModel([
+            {"role": "assistant", "content": "compact summary"},
+            {"role": "assistant", "content": "answer"},
+        ]),
+        context=ContextManager(compact_threshold=2, keep_recent=1),
+        system_prompt="sys",
+        max_steps=1,
+        messages=[{"role": "system", "content": "sys"}, {"role": "user", "content": "old"}],
+    )
+    agent.hooks.before_compaction.append(lambda **kw: seen.append(("before", kw["tokens_before"])))
+    agent.hooks.after_compaction.append(lambda **kw: seen.append(("after", kw["result"].summary)))
+
+    assert agent.ask("new") == "answer"
+    assert seen == [("before", 3), ("after", "compact summary")]
+
+
 def test_agent_logs_llm_compaction(tmp_path):
     session = JsonlSession(str(tmp_path / "session.jsonl"))
     session.log("user", "old question")
