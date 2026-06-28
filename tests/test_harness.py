@@ -91,17 +91,17 @@ def test_permissions_deny_writes(tmp_path):
 def test_context_compacts_old_messages():
     ctx = ContextManager(compact_threshold=5, keep_recent=2)
     msgs = [{"role": "system", "content": "sys"}] + [{"role": "user", "content": str(i)} for i in range(6)]
-    compacted = ctx.compact_if_needed(msgs)
+    compacted = ctx.compact_if_needed(msgs, ScriptedModel([{"role": "assistant", "content": "summary"}]))
     assert compacted[0]["content"] == "sys"
     assert compacted[1]["role"] == "user"
-    assert "Earlier conversation summary" in compacted[1]["content"]
+    assert compacted[1]["content"] == "Earlier conversation summary:\nsummary"
     assert [m["content"] for m in compacted[-2:]] == ["4", "5"]
 
 
 def test_context_drops_orphan_leading_tool_after_compaction():
     ctx = ContextManager(compact_threshold=5, keep_recent=2)
     msgs = [{"role": "system", "content": "sys"}] + [{"role": "user", "content": str(i)} for i in range(4)] + [{"role": "tool", "content": "orphan"}, {"role": "user", "content": "new"}]
-    compacted = ctx.compact_if_needed(msgs)
+    compacted = ctx.compact_if_needed(msgs, ScriptedModel([{"role": "assistant", "content": "summary"}]))
     assert [m["role"] for m in compacted] == ["system", "user", "user"]
 
 
@@ -141,6 +141,40 @@ def test_agent_auto_resumes_session(tmp_path):
 
     assert [m["role"] for m in agent.messages] == ["system", "user", "assistant"]
     assert agent.messages[-1]["content"] == "old answer"
+
+
+def test_session_resumes_from_latest_compaction(tmp_path):
+    session = JsonlSession(str(tmp_path / "session.jsonl"))
+    session.log("user", "old question")
+    session.log("assistant", {"role": "assistant", "content": "old answer"})
+    session.log("compaction", {"messages": [{"role": "user", "content": "Earlier conversation summary:\nsummary"}]})
+    session.log("user", "after")
+
+    assert session.messages() == [
+        {"role": "user", "content": "Earlier conversation summary:\nsummary"},
+        {"role": "user", "content": "after"},
+    ]
+
+
+def test_agent_logs_llm_compaction(tmp_path):
+    session = JsonlSession(str(tmp_path / "session.jsonl"))
+    session.log("user", "old question")
+    session.log("assistant", {"role": "assistant", "content": "old answer"})
+    agent = Agent(
+        model=ScriptedModel([
+            {"role": "assistant", "content": "compact summary"},
+            {"role": "assistant", "content": "new answer"},
+        ]),
+        context=ContextManager(compact_threshold=3, keep_recent=1),
+        session=session,
+        system_prompt="sys",
+        max_steps=1,
+    )
+
+    assert agent.ask("new question") == "new answer"
+    compactions = [r for r in session.load() if r["event"] == "compaction"]
+    assert compactions[-1]["data"]["summary"] == "compact summary"
+    assert session.messages()[0]["content"] == "Earlier conversation summary:\ncompact summary"
 
 
 def test_openai_base_url_can_point_localhost(monkeypatch):

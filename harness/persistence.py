@@ -45,7 +45,9 @@ class JsonlSession:
         out = []
         for rec in self.load():
             event, data = rec.get("event"), rec.get("data")
-            if event == "user":
+            if event == "compaction" and isinstance(data, dict) and isinstance(data.get("messages"), list):
+                out = list(data["messages"])
+            elif event == "user":
                 out.append({"role": "user", "content": data})
             elif event == "assistant" and isinstance(data, dict):
                 out.append(data)

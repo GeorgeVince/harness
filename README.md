@@ -16,6 +16,7 @@ harness -p "instructions go here"
 ```
 
 Sessions auto-resume from JSONL at `$HARNESS_HOME/.sessions/<folder-name>`; `HARNESS_HOME` defaults to `/workspace`.
+Long contexts are compacted with an LLM summary; raw JSONL history is kept, and resumes start from the latest compaction snapshot.
 
 Use Qwen on the box:
 

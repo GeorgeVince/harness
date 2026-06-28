@@ -44,7 +44,16 @@ class Agent:
         step = 0
         while self.max_steps is None or step < self.max_steps:
             step += 1
-            self.messages = self.context.compact_if_needed(self.messages)
+            compaction = self.context.compact(self.messages, self.model)
+            self.messages = compaction.messages
+            if compaction.changed:
+                self.session.log("compaction", {
+                    "summary": compaction.summary,
+                    "messages": [m for m in self.messages if m.get("role") != "system"],
+                    "tokens_before": compaction.tokens_before,
+                    "tokens_after": compaction.tokens_after,
+                    "reason": "threshold",
+                })
             descriptors = self.tools.descriptors()
             self.hooks.fire("before_model", messages=self.messages, tools=descriptors)
             reply = self.model.complete(self.messages, descriptors)
