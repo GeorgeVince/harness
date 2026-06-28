@@ -16,6 +16,8 @@ class ContextManager:
         rest = [m for m in messages if m.get("role") != "system"]
         older = rest[:-self.keep_recent]
         recent = rest[-self.keep_recent:]
+        while recent and recent[0].get("role") == "tool":
+            recent = recent[1:]
         if not older:
             return messages
         return system + [self._summarize(older)] + recent
@@ -32,4 +34,4 @@ class ContextManager:
         text = "\n".join(lines)
         if len(text) > self.summary_chars:
             text = text[-self.summary_chars:]
-        return {"role": "system", "content": "Earlier conversation summary:\n" + text}
+        return {"role": "user", "content": "Earlier conversation summary:\n" + text}

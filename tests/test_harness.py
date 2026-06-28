@@ -54,8 +54,16 @@ def test_context_compacts_old_messages():
     msgs = [{"role": "system", "content": "sys"}] + [{"role": "user", "content": str(i)} for i in range(6)]
     compacted = ctx.compact_if_needed(msgs)
     assert compacted[0]["content"] == "sys"
+    assert compacted[1]["role"] == "user"
     assert "Earlier conversation summary" in compacted[1]["content"]
     assert [m["content"] for m in compacted[-2:]] == ["4", "5"]
+
+
+def test_context_drops_orphan_leading_tool_after_compaction():
+    ctx = ContextManager(compact_threshold=5, keep_recent=2)
+    msgs = [{"role": "system", "content": "sys"}] + [{"role": "user", "content": str(i)} for i in range(4)] + [{"role": "tool", "content": "orphan"}, {"role": "user", "content": "new"}]
+    compacted = ctx.compact_if_needed(msgs)
+    assert [m["role"] for m in compacted] == ["system", "user", "user"]
 
 
 def test_builtin_path_confinement(tmp_path):
