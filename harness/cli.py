@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .builtins import register_builtins
 from .loop import Agent
+from .persistence import JsonlSession
 from .prompt import assemble_prompt
 from .tools import ToolRegistry
 
@@ -21,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).resolve()
     agent = Agent(
         tools=register_builtins(ToolRegistry(), str(root)),
+        session=JsonlSession.for_root(root),
         system_prompt=assemble_prompt(str(root)),
     )
     if args.trace:

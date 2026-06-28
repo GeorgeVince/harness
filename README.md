@@ -15,6 +15,8 @@ Use it:
 harness -p "instructions go here"
 ```
 
+Sessions auto-resume from JSONL at `$HARNESS_HOME/.sessions/<folder-name>`; `HARNESS_HOME` defaults to `/workspace`.
+
 Use Qwen on the box:
 
 ```bash

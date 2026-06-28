@@ -1,5 +1,12 @@
-from harness import Agent, ContextManager, OpenAIChatModel, PermissionManager, ScriptedModel, ToolRegistry, assemble_prompt, model_from_env, register_builtins
+import pytest
+
+from harness import Agent, ContextManager, JsonlSession, OpenAIChatModel, PermissionManager, ScriptedModel, ToolRegistry, assemble_prompt, model_from_env, register_builtins
 from harness.cli import main
+
+
+@pytest.fixture(autouse=True)
+def harness_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARNESS_HOME", str(tmp_path / "home"))
 
 
 def test_tool_registry_runs_handler():
@@ -64,6 +71,27 @@ def test_builtin_path_confinement(tmp_path):
     )
     agent.ask("escape")
     assert "path escapes root" in agent.messages[-2]["content"]
+
+
+def test_default_session_uses_harness_home_and_folder(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    session = JsonlSession.for_root(root)
+    session.log("user", "hi")
+
+    assert session.file() == tmp_path / "home" / ".sessions" / "project"
+    assert session.load()[0]["data"] == "hi"
+
+
+def test_agent_auto_resumes_session(tmp_path):
+    session = JsonlSession(str(tmp_path / "session.jsonl"))
+    session.log("user", "old question")
+    session.log("assistant", {"role": "assistant", "content": "old answer"})
+
+    agent = Agent(model=ScriptedModel(), session=session, system_prompt="sys")
+
+    assert [m["role"] for m in agent.messages] == ["system", "user", "assistant"]
+    assert agent.messages[-1]["content"] == "old answer"
 
 
 def test_openai_base_url_can_point_localhost(monkeypatch):

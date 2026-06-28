@@ -29,6 +29,8 @@ class Agent:
     def __post_init__(self) -> None:
         if _truthy(os.environ.get("HARNESS_YOLO")):
             self.max_steps = None
+        if not self.messages:
+            self.messages = self.session.messages()
         if self.system_prompt and not any(m.get("role") == "system" for m in self.messages):
             self.messages.insert(0, {"role": "system", "content": self.system_prompt})
 
@@ -58,11 +60,16 @@ class Agent:
                 return final
             for call in calls:
                 result = self._run_tool(call)
-                self.messages.append({
+                msg = {
                     "role": "tool",
                     "tool_call_id": call.get("id") or call.get("name"),
                     "name": call.get("name"),
                     "content": result,
+                }
+                self.messages.append(msg)
+                self.session.log("tool_error" if result.startswith("ERROR ") else "tool", {
+                    "id": call.get("id"), "name": call.get("name"), "args": call.get("arguments") or {},
+                    "result": result,
                 })
         return final or "Stopped: max_steps reached."
 
@@ -79,13 +86,10 @@ class Agent:
             self.hooks.fire("before_tool", tool=tool, args=args)
             value = self.tools.run(name, args)
             result = str(value)
-            self.session.log("tool", {"name": name, "args": args, "result": result})
             self.hooks.fire("after_tool", tool=tool, args=args, result=result)
             return result
         except Exception as exc:
-            err = f"ERROR {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"
-            self.session.log("tool_error", {"name": name, "args": args, "error": err})
-            return err
+            return f"ERROR {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"
 
 
 def _truthy(value: str | None) -> bool:
