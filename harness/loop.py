@@ -57,7 +57,12 @@ class Agent:
             final = reply.get("content") or ""
             calls = reply.get("tool_calls") or []
             if not calls:
-                return final
+                if "done" not in self.tools:
+                    return final
+                reminder = "Continue working. Do not finish with plain text; call done only after TASK.md is complete."
+                self.messages.append({"role": "user", "content": reminder})
+                self.session.log("user", reminder)
+                continue
             for call in calls:
                 result = self._run_tool(call)
                 msg = {
@@ -71,7 +76,9 @@ class Agent:
                     "id": call.get("id"), "name": call.get("name"), "args": call.get("arguments") or {},
                     "result": result,
                 })
-        return final or "Stopped: max_steps reached."
+                if call.get("name") == "done" and not result.startswith("ERROR "):
+                    return result
+        return "Stopped: max_steps reached before done was called." if "done" in self.tools else final or "Stopped: max_steps reached."
 
     def _run_tool(self, call: dict[str, Any]) -> str:
         name = call.get("name", "")

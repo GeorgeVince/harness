@@ -20,6 +20,10 @@ class ScriptedModel:
     def complete(self, messages: list[dict], tools: list[dict]) -> dict:
         if self.replies:
             return self.replies.pop(0)
+        if any(t.get("name") == "done" for t in tools):
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "done", "name": "done", "arguments": {"summary": "Done."}}
+            ]}
         return {"role": "assistant", "content": "Done."}
 
 

@@ -15,8 +15,10 @@ class PermissionManager:
         key = f"{permission}:{tool}"
         if tool in self.denied or key in self.denied:
             return False, f"denied by policy: {key}"
-        if self.mode == "deny_writes" and permission in {"write", "exec", "danger"}:
-            return False, f"writes/exec disabled: {key}"
+        if self.mode == "deny_writes":
+            if permission in {"write", "exec", "danger"}:
+                return False, f"writes/exec disabled: {key}"
+            return True, "allowed"
         if self.mode == "auto" or tool in self.allowed or key in self.allowed:
             return True, "allowed"
         if self.mode == "ask":

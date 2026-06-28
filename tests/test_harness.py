@@ -22,12 +22,28 @@ def test_agent_tool_loop_edits_file(tmp_path):
         {"role": "assistant", "content": "", "tool_calls": [
             {"id": "c1", "name": "edit", "arguments": {"path": "a.txt", "old": "old", "new": "new"}}
         ]},
-        {"role": "assistant", "content": "done"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "done", "name": "done", "arguments": {"summary": "done"}}
+        ]},
     ])
     tools = register_builtins(ToolRegistry(), str(tmp_path))
     agent = Agent(model=model, tools=tools, system_prompt="test")
     assert agent.ask("change it") == "done"
     assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "hello new"
+
+
+def test_done_tool_prevents_plain_text_finish(tmp_path):
+    (tmp_path / "TASK.md").write_text("change a.txt", encoding="utf-8")
+    model = ScriptedModel([
+        {"role": "assistant", "content": "premature"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "done", "name": "done", "arguments": {"summary": "finished TASK.md"}}
+        ]},
+    ])
+    agent = Agent(model=model, tools=register_builtins(ToolRegistry(), str(tmp_path)), system_prompt="test")
+
+    assert agent.ask("do TASK.md") == "finished TASK.md"
+    assert agent.messages[3]["content"] == "Continue working. Do not finish with plain text; call done only after TASK.md is complete."
 
 
 def test_permissions_deny_writes(tmp_path):
@@ -36,7 +52,9 @@ def test_permissions_deny_writes(tmp_path):
         {"role": "assistant", "content": "", "tool_calls": [
             {"id": "c1", "name": "write", "arguments": {"path": "a.txt", "content": "y"}}
         ]},
-        {"role": "assistant", "content": "blocked"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "done", "name": "done", "arguments": {"summary": "blocked"}}
+        ]},
     ])
     agent = Agent(
         model=model,
@@ -46,7 +64,7 @@ def test_permissions_deny_writes(tmp_path):
     )
     assert agent.ask("write") == "blocked"
     assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "x"
-    assert "permission denied" in agent.messages[-2]["content"]
+    assert any("permission denied" in m.get("content", "") for m in agent.messages)
 
 
 def test_context_compacts_old_messages():
@@ -72,13 +90,15 @@ def test_builtin_path_confinement(tmp_path):
             {"role": "assistant", "content": "", "tool_calls": [
                 {"id": "c", "name": "read", "arguments": {"path": "../nope"}}
             ]},
-            {"role": "assistant", "content": "ok"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "done", "name": "done", "arguments": {"summary": "ok"}}
+            ]},
         ]),
         tools=register_builtins(ToolRegistry(), str(tmp_path)),
         system_prompt="test",
     )
     agent.ask("escape")
-    assert "path escapes root" in agent.messages[-2]["content"]
+    assert any("path escapes root" in m.get("content", "") for m in agent.messages)
 
 
 def test_default_session_uses_harness_home_and_folder(tmp_path):
@@ -131,7 +151,9 @@ def test_yolo_env_disables_max_steps(tmp_path, monkeypatch):
             {"id": str(i), "name": "ls", "arguments": {"path": "."}}
         ]}
         for i in range(9)
-    ] + [{"role": "assistant", "content": "done"}]
+    ] + [{"role": "assistant", "content": "", "tool_calls": [
+        {"id": "done", "name": "done", "arguments": {"summary": "done"}}
+    ]}]
     agent = Agent(
         model=ScriptedModel(replies),
         tools=register_builtins(ToolRegistry(), str(tmp_path)),

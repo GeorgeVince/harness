@@ -60,6 +60,13 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
         description="Run a shell command in the project root.",
         schema=schema({"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"]),
     )
+    registry.register(
+        name="done",
+        permission="read",
+        handler=lambda args: args.get("summary") or "Done.",
+        description="Finish the run. Call only after TASK.md in the project root has been read and completed.",
+        schema=schema({"summary": {"type": "string"}}, ["summary"]),
+    )
     SkillRegistry(base).register_tool(registry)
     return registry
 
