@@ -35,11 +35,22 @@ def test_agent_tool_loop_edits_file(tmp_path):
 def test_done_tool_description_requests_checkpoint_summary(tmp_path):
     done = register_builtins(ToolRegistry(), str(tmp_path)).require("done").descriptor()
 
-    assert "MUST write a checkpoint file" in done["description"]
+    assert "final checkpoint" in done["description"]
     assert "work completed" in done["description"]
     assert "work left to do" in done["description"]
     assert "previous checkpoint files" in done["description"]
     assert "out-of-the-box solution" in done["description"]
+
+
+def test_checkpoint_tool_writes_progress_without_finishing(tmp_path):
+    tools = register_builtins(ToolRegistry(), str(tmp_path))
+
+    result = tools.run("checkpoint", {"summary": "halfway"})
+    checkpoints = list((tmp_path / ".harness" / "checkpoints").glob("*.md"))
+
+    assert result.startswith("Checkpoint written: .harness/checkpoints/")
+    assert len(checkpoints) == 1
+    assert checkpoints[0].read_text(encoding="utf-8") == "halfway\n"
 
 
 def test_done_tool_writes_checkpoint_file(tmp_path):

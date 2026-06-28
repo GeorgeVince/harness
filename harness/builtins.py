@@ -62,15 +62,30 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
         schema=schema({"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"]),
     )
     registry.register(
+        name="checkpoint",
+        permission="read",
+        handler=lambda args: _checkpoint(base, args.get("summary") or "Checkpoint."),
+        description=(
+            "Write a progress checkpoint to .harness/checkpoints/<timestamp>.md, then continue working. "
+            "Use this during long tasks after meaningful progress, when blocked, or before trying a new approach. "
+            "The summary should cover work completed, work left to do, and current issues."
+        ),
+        schema=schema({
+            "summary": {
+                "type": "string",
+                "description": "Work completed, work left to do, current issues, and next step.",
+            }
+        }, ["summary"]),
+    )
+    registry.register(
         name="done",
         permission="read",
         handler=lambda args: _done(base, args.get("summary") or "Done."),
         description=(
             "Finish the run only after TASK.md in the project root has been read and completed. "
-            "You MUST write a checkpoint file; this tool enforces that by writing the summary to "
-            ".harness/checkpoints/<timestamp>.md. The summary must cover work completed, "
-            "work left to do, and current issues. Analyse previous checkpoint files, spot "
-            "patterns/reasons for stopping, and suggest one possible out-of-the-box solution."
+            "This writes the final checkpoint to .harness/checkpoints/<timestamp>.md. "
+            "The summary must cover work completed, work left to do, and current issues. "
+            "Analyse previous checkpoint files, spot patterns/reasons for stopping, and suggest one possible out-of-the-box solution."
         ),
         schema=schema({
             "summary": {
@@ -83,12 +98,22 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
     return registry
 
 
+def _checkpoint(base: Path, summary: str) -> str:
+    path = _write_checkpoint(base, summary)
+    return f"Checkpoint written: {path.relative_to(base).as_posix()}"
+
+
 def _done(base: Path, summary: str) -> str:
+    path = _write_checkpoint(base, summary)
+    return f"{summary}\n\nCheckpoint written: {path.relative_to(base).as_posix()}"
+
+
+def _write_checkpoint(base: Path, summary: str) -> Path:
     checkpoint_dir = base / ".harness" / "checkpoints"
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     path = checkpoint_dir / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S-%fZ}.md"
     path.write_text(summary.rstrip() + "\n", encoding="utf-8")
-    return f"{summary}\n\nCheckpoint written: {path.relative_to(base).as_posix()}"
+    return path
 
 
 def _read(path: Path, args: dict[str, Any]) -> str:
