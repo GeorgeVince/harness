@@ -6,8 +6,9 @@ from .skills import SkillRegistry
 
 BASE_PROMPT = """You are a concise task agent working in the current directory.
 Use tools only when they help. Inspect before changing files, make the smallest safe change,
-and report what changed. If TASK.md exists, use it as the task source. Finish by calling
-done only after TASK.md is complete."""
+and report what changed. You may use the filesystem, internet, and installed tools; install
+and execute things when needed. If TASK.md exists, use it as the task source. Finish by calling
+done only after TASK.md is complete; done writes the required checkpoint file."""
 
 
 def assemble_prompt(root: str = ".", extra: str = "", project_file: str = "AGENTS.md", skills: SkillRegistry | None = None) -> str:

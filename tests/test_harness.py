@@ -28,8 +28,29 @@ def test_agent_tool_loop_edits_file(tmp_path):
     ])
     tools = register_builtins(ToolRegistry(), str(tmp_path))
     agent = Agent(model=model, tools=tools, system_prompt="test")
-    assert agent.ask("change it") == "done"
+    assert agent.ask("change it").startswith("done\n\nCheckpoint written: .harness/checkpoints/")
     assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "hello new"
+
+
+def test_done_tool_description_requests_checkpoint_summary(tmp_path):
+    done = register_builtins(ToolRegistry(), str(tmp_path)).require("done").descriptor()
+
+    assert "MUST write a checkpoint file" in done["description"]
+    assert "work completed" in done["description"]
+    assert "work left to do" in done["description"]
+    assert "previous checkpoint files" in done["description"]
+    assert "out-of-the-box solution" in done["description"]
+
+
+def test_done_tool_writes_checkpoint_file(tmp_path):
+    tools = register_builtins(ToolRegistry(), str(tmp_path))
+
+    result = tools.run("done", {"summary": "finished"})
+    checkpoints = list((tmp_path / ".harness" / "checkpoints").glob("*.md"))
+
+    assert result.startswith("finished\n\nCheckpoint written: .harness/checkpoints/")
+    assert len(checkpoints) == 1
+    assert checkpoints[0].read_text(encoding="utf-8") == "finished\n"
 
 
 def test_done_tool_prevents_plain_text_finish(tmp_path):
@@ -42,7 +63,7 @@ def test_done_tool_prevents_plain_text_finish(tmp_path):
     ])
     agent = Agent(model=model, tools=register_builtins(ToolRegistry(), str(tmp_path)), system_prompt="test")
 
-    assert agent.ask("do TASK.md") == "finished TASK.md"
+    assert agent.ask("do TASK.md").startswith("finished TASK.md\n\nCheckpoint written: .harness/checkpoints/")
     assert agent.messages[3]["content"] == "Continue working. Do not finish with plain text; call done only after TASK.md is complete."
 
 
@@ -62,7 +83,7 @@ def test_permissions_deny_writes(tmp_path):
         permissions=PermissionManager(mode="deny_writes"),
         system_prompt="test",
     )
-    assert agent.ask("write") == "blocked"
+    assert agent.ask("write").startswith("blocked\n\nCheckpoint written: .harness/checkpoints/")
     assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "x"
     assert any("permission denied" in m.get("content", "") for m in agent.messages)
 
@@ -133,14 +154,14 @@ def test_openai_base_url_can_point_localhost(monkeypatch):
 def test_cli_prompt_uses_current_dir(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["-p", "hello"]) == 0
-    assert capsys.readouterr().out == "Done.\n"
+    assert capsys.readouterr().out.startswith("Done.\n\nCheckpoint written: .harness/checkpoints/")
 
 
 def test_cli_trace_prints_progress(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["-p", "hello", "--trace"]) == 0
     captured = capsys.readouterr()
-    assert captured.out == "Done.\n"
+    assert captured.out.startswith("Done.\n\nCheckpoint written: .harness/checkpoints/")
     assert "model:" in captured.err
 
 
@@ -160,7 +181,7 @@ def test_yolo_env_disables_max_steps(tmp_path, monkeypatch):
         system_prompt="test",
     )
     assert agent.max_steps is None
-    assert agent.ask("go") == "done"
+    assert agent.ask("go").startswith("done\n\nCheckpoint written: .harness/checkpoints/")
 
 
 def test_skills_are_progressively_disclosed(tmp_path):

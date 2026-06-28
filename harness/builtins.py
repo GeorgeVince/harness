@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -63,12 +64,31 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
     registry.register(
         name="done",
         permission="read",
-        handler=lambda args: args.get("summary") or "Done.",
-        description="Finish the run. Call only after TASK.md in the project root has been read and completed.",
-        schema=schema({"summary": {"type": "string"}}, ["summary"]),
+        handler=lambda args: _done(base, args.get("summary") or "Done."),
+        description=(
+            "Finish the run only after TASK.md in the project root has been read and completed. "
+            "You MUST write a checkpoint file; this tool enforces that by writing the summary to "
+            ".harness/checkpoints/<timestamp>.md. The summary must cover work completed, "
+            "work left to do, and current issues. Analyse previous checkpoint files, spot "
+            "patterns/reasons for stopping, and suggest one possible out-of-the-box solution."
+        ),
+        schema=schema({
+            "summary": {
+                "type": "string",
+                "description": "Work completed, work left, current issues, checkpoint-stop patterns, and one out-of-the-box solution.",
+            }
+        }, ["summary"]),
     )
     SkillRegistry(base).register_tool(registry)
     return registry
+
+
+def _done(base: Path, summary: str) -> str:
+    checkpoint_dir = base / ".harness" / "checkpoints"
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    path = checkpoint_dir / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S-%fZ}.md"
+    path.write_text(summary.rstrip() + "\n", encoding="utf-8")
+    return f"{summary}\n\nCheckpoint written: {path.relative_to(base).as_posix()}"
 
 
 def _read(path: Path, args: dict[str, Any]) -> str:
