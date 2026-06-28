@@ -1,5 +1,5 @@
 def add(a, b):
-    return a - b  # bug for the agent to fix
+    return a - b
 
 
 if __name__ == "__main__":

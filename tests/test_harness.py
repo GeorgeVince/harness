@@ -1,4 +1,5 @@
-from harness import Agent, ContextManager, PermissionManager, ScriptedModel, ToolRegistry, register_builtins
+from harness import Agent, ContextManager, OpenAIChatModel, PermissionManager, ScriptedModel, ToolRegistry, model_from_env, register_builtins
+from harness.cli import main
 
 
 def test_tool_registry_runs_handler():
@@ -63,3 +64,17 @@ def test_builtin_path_confinement(tmp_path):
     )
     agent.ask("escape")
     assert "path escapes root" in agent.messages[-2]["content"]
+
+
+def test_openai_base_url_can_point_localhost(monkeypatch):
+    monkeypatch.setenv("HARNESS_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:8000/v1")
+    model = model_from_env()
+    assert isinstance(model, OpenAIChatModel)
+    assert model._chat_url() == "http://localhost:8000/v1/chat/completions"
+
+
+def test_cli_prompt_uses_current_dir(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["-p", "hello"]) == 0
+    assert capsys.readouterr().out == "Done.\n"

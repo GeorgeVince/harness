@@ -27,7 +27,7 @@ class ScriptedModel:
 class OpenAIChatModel:
     model: str = "gpt-4o-mini"
     api_key: str = field(default_factory=lambda: os.environ.get("OPENAI_API_KEY", ""))
-    base_url: str = "https://api.openai.com/v1/chat/completions"
+    base_url: str = "https://api.openai.com/v1"
 
     def complete(self, messages: list[dict], tools: list[dict]) -> dict:
         body = {
@@ -38,7 +38,8 @@ class OpenAIChatModel:
                 "parameters": t.get("parameters", {"type": "object"})}}
                 for t in tools],
         }
-        data = self._post(self.base_url, body, {"Authorization": f"Bearer {self.api_key}"})
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        data = self._post(self._chat_url(), body, headers)
         msg = data["choices"][0]["message"]
         calls = []
         for c in msg.get("tool_calls") or []:
@@ -56,56 +57,12 @@ class OpenAIChatModel:
                                  for c in m["tool_calls"]]
         return out
 
+    def _chat_url(self) -> str:
+        url = self.base_url.rstrip("/")
+        return url if url.endswith("/chat/completions") else f"{url}/chat/completions"
+
     def _post(self, url: str, body: dict, headers: dict) -> dict:
-        if not self.api_key:
-            raise RuntimeError("OPENAI_API_KEY is not set")
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers})
-        with urllib.request.urlopen(req, timeout=90) as r:
-            return json.loads(r.read().decode())
-
-
-@dataclass
-class AnthropicModel:
-    model: str = "claude-3-5-haiku-latest"
-    api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
-    url: str = "https://api.anthropic.com/v1/messages"
-    max_tokens: int = 2048
-
-    def complete(self, messages: list[dict], tools: list[dict]) -> dict:
-        system = "\n\n".join(m.get("content", "") for m in messages if m.get("role") == "system")
-        body = {
-            "model": self.model, "max_tokens": self.max_tokens, "system": system,
-            "messages": [self._msg(m) for m in messages if m.get("role") != "system"],
-            "tools": [{"name": t["name"], "description": t.get("description", ""),
-                       "input_schema": t.get("parameters", {"type": "object"})} for t in tools],
-        }
-        data = self._post(body)
-        text, calls = [], []
-        for block in data.get("content", []):
-            if block.get("type") == "text":
-                text.append(block.get("text", ""))
-            if block.get("type") == "tool_use":
-                calls.append({"id": block.get("id"), "name": block.get("name"), "arguments": block.get("input") or {}})
-        return {"role": "assistant", "content": "\n".join(text), "tool_calls": calls}
-
-    def _msg(self, m: dict) -> dict:
-        if m.get("role") == "tool":
-            return {"role": "user", "content": [{"type": "tool_result", "tool_use_id": m.get("tool_call_id"),
-                                                  "content": m.get("content", "")}]}
-        if m.get("tool_calls"):
-            content = []
-            if m.get("content"):
-                content.append({"type": "text", "text": m["content"]})
-            content += [{"type": "tool_use", "id": c.get("id") or c["name"], "name": c["name"],
-                         "input": c.get("arguments", {})} for c in m["tool_calls"]]
-            return {"role": "assistant", "content": content}
-        return {"role": m.get("role", "user"), "content": m.get("content", "")}
-
-    def _post(self, body: dict) -> dict:
-        if not self.api_key:
-            raise RuntimeError("ANTHROPIC_API_KEY is not set")
-        req = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers={
-            "Content-Type": "application/json", "x-api-key": self.api_key, "anthropic-version": "2023-06-01"})
         with urllib.request.urlopen(req, timeout=90) as r:
             return json.loads(r.read().decode())
 
@@ -122,7 +79,8 @@ def _json(value: Any) -> dict:
 def model_from_env() -> Model:
     provider = os.environ.get("HARNESS_PROVIDER", "scripted").lower()
     if provider == "openai":
-        return OpenAIChatModel(model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"))
-    if provider == "anthropic":
-        return AnthropicModel(model=os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"))
+        return OpenAIChatModel(
+            model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+            base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        )
     return ScriptedModel()
