@@ -78,3 +78,11 @@ def test_cli_prompt_uses_current_dir(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["-p", "hello"]) == 0
     assert capsys.readouterr().out == "Done.\n"
+
+
+def test_cli_trace_prints_progress(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["-p", "hello", "--trace"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Done.\n"
+    assert "model:" in captured.err
