@@ -10,7 +10,7 @@ from .tools import ToolRegistry
 def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
     base = Path(root).resolve()
 
-    def inside(path: str) -> Path:
+    def resolve_path(path: str) -> Path:
         p = (base / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
         try:
             p.relative_to(base)
@@ -18,25 +18,47 @@ def register_builtins(registry: ToolRegistry, root: str = ".") -> ToolRegistry:
             raise PermissionError(f"path escapes root: {path}")
         return p
 
-    registry.register("read", "read", lambda a: _read(inside(a["path"]), a),
-        "Read a text file under the project root.",
-        {"type": "object", "properties": {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}}, "required": ["path"]})
+    def schema(properties: dict[str, dict], required: list[str] | None = None) -> dict:
+        out = {"type": "object", "properties": properties}
+        if required:
+            out["required"] = required
+        return out
 
-    registry.register("write", "write", lambda a: _write(inside(a["path"]), a.get("content", "")),
-        "Create or overwrite a text file.",
-        {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]})
-
-    registry.register("edit", "write", lambda a: _edit(inside(a["path"]), a["old"], a["new"]),
-        "Replace one unique exact text fragment in a file.",
-        {"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}, "required": ["path", "old", "new"]})
-
-    registry.register("ls", "read", lambda a: _ls(inside(a.get("path", "."))),
-        "List files/directories.",
-        {"type": "object", "properties": {"path": {"type": "string"}}})
-
-    registry.register("bash", "exec", lambda a: _bash(a["command"], base, int(a.get("timeout", 30))),
-        "Run a shell command in the project root.",
-        {"type": "object", "properties": {"command": {"type": "string"}, "timeout": {"type": "integer"}}, "required": ["command"]})
+    registry.register(
+        name="read",
+        permission="read",
+        handler=lambda args: _read(resolve_path(args["path"]), args),
+        description="Read a text file under the project root.",
+        schema=schema({"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}}, ["path"]),
+    )
+    registry.register(
+        name="write",
+        permission="write",
+        handler=lambda args: _write(resolve_path(args["path"]), args.get("content", "")),
+        description="Create or overwrite a text file.",
+        schema=schema({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    )
+    registry.register(
+        name="edit",
+        permission="write",
+        handler=lambda args: _edit(resolve_path(args["path"]), args["old"], args["new"]),
+        description="Replace one unique exact text fragment in a file.",
+        schema=schema({"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}, ["path", "old", "new"]),
+    )
+    registry.register(
+        name="ls",
+        permission="read",
+        handler=lambda args: _ls(resolve_path(args.get("path", "."))),
+        description="List files/directories.",
+        schema=schema({"path": {"type": "string"}}),
+    )
+    registry.register(
+        name="bash",
+        permission="exec",
+        handler=lambda args: _bash(args["command"], base, int(args.get("timeout", 30))),
+        description="Run a shell command in the project root.",
+        schema=schema({"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"]),
+    )
     return registry
 
 
